@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="theme-color" content="#0f172a" />
-  <title>ResoTap — Look Inside Your Wall</title>
+  <title>ResoTap — See Inside Your Wall</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -24,7 +24,7 @@
     <!-- STEP 1: PICK WHAT TO FIND -->
     <section id="screen-pick" class="screen active">
       <h1 class="big-title">What are you looking for?</h1>
-      <p class="helper">Tap one box to start.</p>
+      <p class="helper">Tap one box. No sliding needed — just tap spot by spot.</p>
 
       <div class="tile-grid">
         <button class="tile" data-target="stud">
@@ -41,8 +41,8 @@
 
         <button class="tile" data-target="pipe">
           <div class="tile-icon">🚰</div>
-          <div class="tile-name">Metal Pipe</div>
-          <div class="tile-sub">Find pipes before drilling</div>
+          <div class="tile-name">Rigid Pipe</div>
+          <div class="tile-sub">Find big pipes or framing</div>
         </button>
 
         <button class="tile" data-target="mold">
@@ -57,53 +57,52 @@
           <div class="tile-sub">Loose floor or wall tile</div>
         </button>
 
-        <button class="tile" data-target="wire">
+        <button class="tile locked" data-target="wire">
           <div class="tile-icon">⚡</div>
-          <div class="tile-name">Power Line Area</div>
-          <div class="tile-sub">Check before you drill</div>
+          <div class="tile-name">Power Line</div>
+          <div class="tile-sub">Needs Pro Case (Phase 2)</div>
         </button>
       </div>
     </section>
 
-    <!-- STEP 2: GUIDED CHECK (SPOT 1 -> SPOT 2) -->
-    <section id="screen-scan" class="screen">
-      <button id="btn-back" class="back-btn">← Change</button>
-
-      <div class="target-banner">
-        <span id="active-icon" class="banner-icon">🪵</span>
-        <span id="active-name" class="banner-name">Wood Stud</span>
-      </div>
-
-      <div class="visual-stage">
-        <div id="phone-graphic" class="phone-illustration">
-          <div class="phone-body">
-            <div class="phone-screen-mini"></div>
-            <div class="phone-bottom-edge"></div>
-          </div>
-          <div class="wall-surface"></div>
-          <div id="pulse-ring" class="pulse-ring"></div>
+    <!-- STEP 2: 3x3 TAP GRID & LIVE X-RAY MAP -->
+    <section id="screen-grid" class="screen">
+      <div class="row-between">
+        <button id="btn-back" class="back-btn">← Change</button>
+        <div class="target-banner">
+          <span id="active-icon" class="banner-icon">🪵</span>
+          <span id="active-name" class="banner-name">Wood Stud</span>
         </div>
       </div>
 
-      <h2 id="step-heading" class="step-heading">Step 1: Press flat on a normal spot</h2>
-      <p id="step-body" class="step-body">Hold the bottom edge of your phone flat against the wall. Keep it still.</p>
+      <p id="grid-instruction" class="grid-instruction">
+        Press the bottom edge of your phone flat on the wall, then tap <strong>Box 1</strong>.
+      </p>
 
-      <button id="btn-action" class="cta-btn">Tap Here to Check Spot 1</button>
-      <p id="step-hint" class="step-hint">Make sure your phone is not on silent.</p>
-    </section>
-
-    <!-- STEP 3: PLAIN RESULT -->
-    <section id="screen-result" class="screen">
-      <div id="result-card" class="result-card neutral">
-        <div id="result-emoji" class="result-emoji">✅</div>
-        <h2 id="result-title" class="result-title">Spots Match</h2>
-        <p id="result-desc" class="result-desc">Both spots feel the same behind the wall.</p>
+      <div class="xray-wrapper">
+        <canvas id="heatmap-canvas" width="360" height="360"></canvas>
+        <div id="tap-grid" class="tap-grid" aria-label="3 by 3 wall scan grid"></div>
       </div>
 
-      <div class="result-actions">
-        <button id="btn-check-again" class="cta-btn">Check Another Spot</button>
-        <button id="btn-new-target" class="secondary-btn">Look for Something Else</button>
+      <div class="legend">
+        <span class="leg-item"><i class="dot hollow"></i>Hollow / Soft</span>
+        <span class="leg-item"><i class="dot mid"></i>Normal</span>
+        <span class="leg-item"><i class="dot solid"></i>Solid / Dense</span>
       </div>
+
+      <div id="summary-box" class="summary-box hidden">
+        <div id="summary-emoji" class="summary-emoji">✅</div>
+        <div>
+          <div id="summary-title" class="summary-title">Wall Map Ready</div>
+          <div id="summary-desc" class="summary-desc">Tap any box again to re-check a spot.</div>
+        </div>
+      </div>
+
+      <div class="actions-row">
+        <button id="btn-clear" class="secondary-btn">Start Over</button>
+        <button id="btn-auto-next" class="cta-btn">Check Next Spot</button>
+      </div>
+      <p id="step-hint" class="step-hint">Keep your phone off Silent mode so it can sense the wall.</p>
     </section>
   </div>
 

@@ -6,34 +6,50 @@ import {
   compareScans
 } from "./dsp.js";
 
+const TARGETS = {
+  stud:  { name: "Wood Stud",       icon: "🪵", spot1: "Normal Wall",  spot2: "New Spot" },
+  water: { name: "Water Leak",      icon: "💧", spot1: "Dry Spot",     spot2: "Suspect Spot" },
+  pipe:  { name: "Metal Pipe",      icon: "🚰", spot1: "Open Wall",    spot2: "Suspect Spot" },
+  mold:  { name: "Soft Rot / Mold", icon: "🍄", spot1: "Good Spot",    spot2: "Soft Spot" },
+  tile:  { name: "Hollow Tile",     icon: "🧱", spot1: "Solid Tile",   spot2: "Next Tile" },
+  wire:  { name: "Power Line Area", icon: "⚡", spot1: "Open Wall",    spot2: "New Spot" }
+};
+
 const el = (id) => document.getElementById(id);
+
 const state = {
   ctx: null,
   stream: null,
+  voiceOn: true,
+  targetKey: null,
+  step: 1,
   scanA: null,
-  scanB: null,
-  history: []
+  scanB: null
 };
 
-function setStatus(text, cls) {
-  const pill = el("status-pill");
-  pill.textContent = text;
-  pill.className = `pill ${cls}`;
+function showScreen(name) {
+  ["screen-pick", "screen-scan", "screen-result"].forEach((id) => {
+    el(id).classList.toggle("active", id === name);
+  });
 }
 
-function log(msg) {
-  const line = `[${new Date().toISOString().slice(11, 23)}] ${msg}`;
-  state.history.push(line);
-  el("trace-log").textContent = state.history.slice(-18).join("\n");
+function speak(text) {
+  if (!state.voiceOn || !("speechSynthesis" in window)) return;
+  window.speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.rate = 0.96;
+  u.pitch = 1.0;
+  window.speechSynthesis.speak(u);
 }
 
-async function initAudio() {
-  try {
-    setStatus("Unlocking...", "busy");
+async function ensureReady() {
+  if (!state.ctx) {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     state.ctx = new AudioCtx({ sampleRate: 48000 });
-    await state.ctx.resume();
+  }
+  await state.ctx.resume();
 
+  if (!state.stream) {
     state.stream = await navigator.mediaDevices.getUserMedia({
       audio: {
         echoCancellation: false,
@@ -43,35 +59,17 @@ async function initAudio() {
       },
       video: false
     });
-
-    const settings = state.stream.getAudioTracks()[0].getSettings();
-    el("diag-line").textContent =
-      `Ready · fs=${state.ctx.sampleRate} Hz · AEC=${settings.echoCancellation} · AGC=${settings.autoGainControl} · NS=${settings.noiseSuppression}`;
-    el("btn-scan-a").disabled = false;
-    el("btn-scan-b").disabled = false;
-    setStatus("Ready", "ready");
-    log(`Audio unlocked: fs=${state.ctx.sampleRate}, AEC=${settings.echoCancellation}, AGC=${settings.autoGainControl}`);
-  } catch (err) {
-    setStatus("Error", "idle");
-    el("diag-line").textContent = `Audio init failed: ${err.message}`;
-    log(`ERROR: ${err.message}`);
   }
 }
 
-async function captureScan(slot) {
-  if (!state.ctx || !state.stream) return;
-  const fStart = Number(el("f-start").value) || 2000;
-  const fEnd = Number(el("f-end").value) || 14000;
-  const durMs = Number(el("dur-ms").value) || 50;
-  const gain = Number(el("tx-gain").value) || 0.5;
+async function runInternalCheck() {
   const fs = state.ctx.sampleRate;
+  const fStart = 2000;
+  const fEnd = 14000;
+  const durMs = 50;
+  const tx = generateChirp(fs, fStart, fEnd, durMs / 1000, 0.5);
 
-  setStatus(`Scanning ${slot}...`, "busy");
-  const tx = generateChirp(fs, fStart, fEnd, durMs / 1000, gain);
-
-  // Capture raw PCM via ScriptProcessor fallback (broad iOS Safari compatibility)
-  const totalRecordMs = durMs + 140;
-  const targetSamples = Math.floor((fs * totalRecordMs) / 1000);
+  const totalSamples = Math.floor((fs * (durMs + 140)) / 1000);
   const chunks = [];
   let captured = 0;
 
@@ -80,10 +78,9 @@ async function captureScan(slot) {
 
   const done = new Promise((resolve) => {
     proc.onaudioprocess = (ev) => {
-      const data = ev.inputBuffer.getChannelData(0);
-      chunks.push(new Float32Array(data));
-      captured += data.length;
-      if (captured >= targetSamples) {
+      chunks.push(new Float32Array(ev.inputBuffer.getChannelData(0)));
+      captured += ev.inputBuffer.length;
+      if (captured >= totalSamples) {
         src.disconnect(proc);
         proc.disconnect();
         resolve();
@@ -94,7 +91,6 @@ async function captureScan(slot) {
   src.connect(proc);
   proc.connect(state.ctx.destination);
 
-  // Play chirp after 30 ms lead-in
   const txBuf = state.ctx.createBuffer(1, tx.length, fs);
   txBuf.copyToChannel(tx, 0);
   const player = state.ctx.createBufferSource();
@@ -111,98 +107,130 @@ async function captureScan(slot) {
     offset += c.length;
   }
 
-  const { ir, peakIdx, peakAbs } = extractImpulseResponse(rx, tx, fs, 25);
+  const { ir, peakAbs } = extractImpulseResponse(rx, tx, fs, 25);
   const tauMs = estimateDecayTauMs(ir, fs);
   const spectrumDb = computeMagnitudeSpectrumDb(ir, 1024);
-
-  const result = { ir, tauMs, spectrumDb, peakIdx, peakAbs, fs, fStart, fEnd, durMs };
-  if (slot === "A") {
-    state.scanA = result;
-    el("m-tau-a").textContent = `${tauMs.toFixed(2)} ms`;
-  } else {
-    state.scanB = result;
-    el("m-tau-b").textContent = `${tauMs.toFixed(2)} ms`;
-  }
-
-  drawIr();
-  if (state.scanA && state.scanB) {
-    const cmp = compareScans(state.scanA, state.scanB, fStart, fEnd, fs);
-    el("m-delta-db").textContent = `${cmp.maxDeltaDb >= 0 ? "+" : ""}${cmp.maxDeltaDb.toFixed(1)} dB`;
-    el("m-verdict").textContent = cmp.verdict;
-    drawSpectrumDelta();
-    log(`Scan ${slot}: tau=${tauMs.toFixed(2)} ms | peak=${peakAbs.toFixed(4)} | Δmax=${cmp.maxDeltaDb.toFixed(1)} dB (${cmp.verdict})`);
-  } else {
-    log(`Scan ${slot}: tau=${tauMs.toFixed(2)} ms | peakIdx=${peakIdx} | peak=${peakAbs.toFixed(4)}`);
-  }
-
-  setStatus("Ready", "ready");
+  return { ir, tauMs, spectrumDb, peakAbs, fs, fStart, fEnd };
 }
 
-function drawIr() {
-  const c = el("canvas-ir");
-  const ctx = c.getContext("2d");
-  ctx.clearRect(0, 0, c.width, c.height);
+function enterScanStep(step) {
+  state.step = step;
+  const t = TARGETS[state.targetKey];
+  el("active-icon").textContent = t.icon;
+  el("active-name").textContent = t.name;
 
-  const drawCurve = (ir, color) => {
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    for (let i = 0; i < ir.length; i++) {
-      const x = (i / Math.max(1, ir.length - 1)) * c.width;
-      const db = Math.max(-60, 20 * Math.log10(Math.max(Math.abs(ir[i]), 1e-4)));
-      const y = ((-db) / 60) * (c.height - 16) + 8;
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
+  if (step === 1) {
+    el("step-heading").textContent = `Step 1: Press on ${t.spot1}`;
+    el("step-body").textContent = "Hold the bottom edge of your phone flat. Keep it steady.";
+    el("btn-action").textContent = "Check Spot 1";
+    el("btn-action").disabled = false;
+    speak(`Step 1. Hold the bottom edge of your phone flat on a ${t.spot1.toLowerCase()}, then tap Check Spot 1.`);
+  } else {
+    el("step-heading").textContent = `Step 2: Move to ${t.spot2}`;
+    el("step-body").textContent = "Move over about 6 inches, press flat, and tap below.";
+    el("btn-action").textContent = "Check Spot 2";
+    el("btn-action").disabled = false;
+    speak(`Good. Now move over about 6 inches to the ${t.spot2.toLowerCase()}, press flat, and tap Check Spot 2.`);
+  }
+}
+
+function presentResult() {
+  const t = TARGETS[state.targetKey];
+  const cmp = compareScans(state.scanA, state.scanB, 2000, 14000, state.scanA.fs);
+  const card = el("result-card");
+  card.className = "result-card";
+
+  const changed =
+    cmp.verdict !== "Similar Surface" ||
+    Math.abs(cmp.maxDeltaDb) >= 12 ||
+    cmp.tauRatio >= 1.25 ||
+    cmp.tauRatio <= 0.80;
+
+  let emoji = "🟦";
+  let title = "No Big Change";
+  let desc = `Both spots look the same behind the surface. Try moving a few inches over.`;
+
+  if (changed) {
+    if (state.targetKey === "tile") {
+      if (cmp.tauRatio > 1.0) {
+        emoji = "⚠️";
+        title = "Hollow Spot Found";
+        desc = "Spot 2 feels looser and hollow underneath compared to Spot 1.";
+        card.classList.add("warn");
+      } else {
+        emoji = "✅";
+        title = "Solid Tile";
+        desc = "Spot 2 feels firmer and tighter underneath than Spot 1.";
+        card.classList.add("found");
+      }
+    } else if (state.targetKey === "water" || state.targetKey === "mold") {
+      emoji = "⚠️";
+      title = "Spot Feels Different";
+      desc = `Something changed inside the wall at Spot 2. Worth a closer look for ${t.name.toLowerCase()}.`;
+      card.classList.add("warn");
+    } else {
+      emoji = "✅";
+      title = `Change Found Here`;
+      desc = `Spot 2 is clearly different from Spot 1. Check right around this spot for a ${t.name.toLowerCase()}.`;
+      card.classList.add("found");
     }
-    ctx.stroke();
-  };
-
-  if (state.scanA) drawCurve(state.scanA.ir, "#58a6ff");
-  if (state.scanB) drawCurve(state.scanB.ir, "#3fb950");
-}
-
-function drawSpectrumDelta() {
-  const c = el("canvas-fft");
-  const ctx = c.getContext("2d");
-  ctx.clearRect(0, 0, c.width, c.height);
-  if (!state.scanA || !state.scanB) return;
-
-  const len = Math.min(state.scanA.spectrumDb.length, state.scanB.spectrumDb.length);
-  const midY = c.height / 2;
-  ctx.strokeStyle = "#252c3b";
-  ctx.beginPath();
-  ctx.moveTo(0, midY);
-  ctx.lineTo(c.width, midY);
-  ctx.stroke();
-
-  ctx.strokeStyle = "#d29922";
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  for (let i = 0; i < len; i++) {
-    const d = Math.max(-25, Math.min(25, state.scanB.spectrumDb[i] - state.scanA.spectrumDb[i]));
-    const x = (i / Math.max(1, len - 1)) * c.width;
-    const y = midY - (d / 25) * (midY - 12);
-    if (i === 0) ctx.moveTo(x, y);
-    else ctx.lineTo(x, y);
+  } else {
+    card.classList.add("neutral");
   }
-  ctx.stroke();
+
+  el("result-emoji").textContent = emoji;
+  el("result-title").textContent = title;
+  el("result-desc").textContent = desc;
+  showScreen("screen-result");
+  speak(`${title}. ${desc}`);
 }
 
-function exportJson() {
-  const payload = {
-    timestamp: new Date().toISOString(),
-    scanA: state.scanA ? { tauMs: state.scanA.tauMs, peakAbs: state.scanA.peakAbs, fs: state.scanA.fs } : null,
-    scanB: state.scanB ? { tauMs: state.scanB.tauMs, peakAbs: state.scanB.peakAbs, fs: state.scanB.fs } : null,
-    history: state.history
-  };
-  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = `resotap-trace-${Date.now()}.json`;
-  a.click();
-}
+el("btn-voice").addEventListener("click", () => {
+  state.voiceOn = !state.voiceOn;
+  el("voice-icon").textContent = state.voiceOn ? "🔊" : "🔇";
+  el("voice-label").textContent = state.voiceOn ? "Voice On" : "Voice Off";
+});
 
-el("btn-init").addEventListener("click", initAudio);
-el("btn-scan-a").addEventListener("click", () => captureScan("A"));
-el("btn-scan-b").addEventListener("click", () => captureScan("B"));
-el("btn-export").addEventListener("click", exportJson);
+document.querySelectorAll(".tile").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    state.targetKey = btn.dataset.target;
+    state.scanA = null;
+    state.scanB = null;
+    showScreen("screen-scan");
+    enterScanStep(1);
+  });
+});
+
+el("btn-back").addEventListener("click", () => showScreen("screen-pick"));
+el("btn-new-target").addEventListener("click", () => showScreen("screen-pick"));
+el("btn-check-again").addEventListener("click", () => {
+  showScreen("screen-scan");
+  enterScanStep(2);
+});
+
+el("btn-action").addEventListener("click", async () => {
+  const stage = el("phone-graphic");
+  el("btn-action").disabled = true;
+  el("btn-action").textContent = "Checking...";
+  stage.classList.add("scanning");
+
+  try {
+    await ensureReady();
+    const res = await runInternalCheck();
+    stage.classList.remove("scanning");
+
+    if (state.step === 1) {
+      state.scanA = res;
+      enterScanStep(2);
+    } else {
+      state.scanB = res;
+      presentResult();
+    }
+  } catch (err) {
+    stage.classList.remove("scanning");
+    el("btn-action").disabled = false;
+    el("btn-action").textContent = "Try Again";
+    el("step-hint").textContent = "Please allow phone access and turn off Silent mode.";
+    speak("Could not finish check. Please allow access and try again.");
+  }
+});

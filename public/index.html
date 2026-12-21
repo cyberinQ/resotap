@@ -4,75 +4,108 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <title>ResoTap — Acoustic Impulse & Resonance Scanner</title>
+  <meta name="theme-color" content="#0f172a" />
+  <title>ResoTap — Look Inside Your Wall</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <header>
-    <div>
-      <h1>ResoTap <span class="badge">Phase 1</span></h1>
-      <p class="subtitle">Contact Acoustic-Vibrometry &amp; Differential Damping</p>
-    </div>
-    <span id="status-pill" class="pill idle">Idle</span>
-  </header>
-
-  <main>
-    <section class="panel controls">
-      <div class="row">
-        <label>Chirp Range (Hz):
-          <input id="f-start" type="number" value="2000" min="500" max="8000" step="100" /> to
-          <input id="f-end" type="number" value="14000" min="4000" max="20000" step="500" />
-        </label>
-        <label>Duration (ms):
-          <input id="dur-ms" type="number" value="50" min="20" max="200" step="10" />
-        </label>
-        <label>Gain:
-          <input id="tx-gain" type="number" value="0.5" min="0.1" max="0.95" step="0.05" />
-        </label>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="logo-dot"></div>
+        <span>ResoTap</span>
       </div>
+      <button id="btn-voice" class="voice-toggle" aria-label="Toggle voice guide">
+        <span id="voice-icon">🔊</span>
+        <span id="voice-label">Voice On</span>
+      </button>
+    </header>
 
-      <div class="btn-grid">
-        <button id="btn-init" class="btn secondary">1. Unlock Mic &amp; Audio</button>
-        <button id="btn-scan-a" class="btn primary" disabled>2. Capture Point A (Ref)</button>
-        <button id="btn-scan-b" class="btn accent" disabled>3. Capture Point B (Test)</button>
+    <!-- STEP 1: PICK WHAT TO FIND -->
+    <section id="screen-pick" class="screen active">
+      <h1 class="big-title">What are you looking for?</h1>
+      <p class="helper">Tap one box to start.</p>
+
+      <div class="tile-grid">
+        <button class="tile" data-target="stud">
+          <div class="tile-icon">🪵</div>
+          <div class="tile-name">Wood Stud</div>
+          <div class="tile-sub">Hang a TV or shelf</div>
+        </button>
+
+        <button class="tile" data-target="water">
+          <div class="tile-icon">💧</div>
+          <div class="tile-name">Water Leak</div>
+          <div class="tile-sub">Wet spot inside wall</div>
+        </button>
+
+        <button class="tile" data-target="pipe">
+          <div class="tile-icon">🚰</div>
+          <div class="tile-name">Metal Pipe</div>
+          <div class="tile-sub">Find pipes before drilling</div>
+        </button>
+
+        <button class="tile" data-target="mold">
+          <div class="tile-icon">🍄</div>
+          <div class="tile-name">Soft Rot / Mold</div>
+          <div class="tile-sub">Weak or damaged spot</div>
+        </button>
+
+        <button class="tile" data-target="tile">
+          <div class="tile-icon">🧱</div>
+          <div class="tile-name">Hollow Tile</div>
+          <div class="tile-sub">Loose floor or wall tile</div>
+        </button>
+
+        <button class="tile" data-target="wire">
+          <div class="tile-icon">⚡</div>
+          <div class="tile-name">Power Line Area</div>
+          <div class="tile-sub">Check before you drill</div>
+        </button>
       </div>
-      <p id="diag-line" class="diag">Press bottom edge of phone flat against surface before scanning.</p>
     </section>
 
-    <section class="panel metrics">
-      <div class="metric-card">
-        <span class="label">Point A (Ref) Decay τ</span>
-        <span id="m-tau-a" class="value">—</span>
+    <!-- STEP 2: GUIDED CHECK (SPOT 1 -> SPOT 2) -->
+    <section id="screen-scan" class="screen">
+      <button id="btn-back" class="back-btn">← Change</button>
+
+      <div class="target-banner">
+        <span id="active-icon" class="banner-icon">🪵</span>
+        <span id="active-name" class="banner-name">Wood Stud</span>
       </div>
-      <div class="metric-card">
-        <span class="label">Point B (Test) Decay τ</span>
-        <span id="m-tau-b" class="value">—</span>
+
+      <div class="visual-stage">
+        <div id="phone-graphic" class="phone-illustration">
+          <div class="phone-body">
+            <div class="phone-screen-mini"></div>
+            <div class="phone-bottom-edge"></div>
+          </div>
+          <div class="wall-surface"></div>
+          <div id="pulse-ring" class="pulse-ring"></div>
+        </div>
       </div>
-      <div class="metric-card">
-        <span class="label">Peak Shift (dB)</span>
-        <span id="m-delta-db" class="value">—</span>
-      </div>
-      <div class="metric-card">
-        <span class="label">Surface Verdict</span>
-        <span id="m-verdict" class="value verdict">Awaiting Scans</span>
-      </div>
+
+      <h2 id="step-heading" class="step-heading">Step 1: Press flat on a normal spot</h2>
+      <p id="step-body" class="step-body">Hold the bottom edge of your phone flat against the wall. Keep it still.</p>
+
+      <button id="btn-action" class="cta-btn">Tap Here to Check Spot 1</button>
+      <p id="step-hint" class="step-hint">Make sure your phone is not on silent.</p>
     </section>
 
-    <section class="panel viz">
-      <h2>Deconvolved Impulse Response |h(t)| (dB)</h2>
-      <canvas id="canvas-ir" width="800" height="220"></canvas>
-      <h2>Spectral Delta H_B(f) − H_A(f)</h2>
-      <canvas id="canvas-fft" width="800" height="220"></canvas>
-    </section>
-
-    <section class="panel log">
-      <div class="log-head">
-        <h2>Session Trace</h2>
-        <button id="btn-export" class="btn small">Export JSON</button>
+    <!-- STEP 3: PLAIN RESULT -->
+    <section id="screen-result" class="screen">
+      <div id="result-card" class="result-card neutral">
+        <div id="result-emoji" class="result-emoji">✅</div>
+        <h2 id="result-title" class="result-title">Spots Match</h2>
+        <p id="result-desc" class="result-desc">Both spots feel the same behind the wall.</p>
       </div>
-      <pre id="trace-log"></pre>
+
+      <div class="result-actions">
+        <button id="btn-check-again" class="cta-btn">Check Another Spot</button>
+        <button id="btn-new-target" class="secondary-btn">Look for Something Else</button>
+      </div>
     </section>
-  </main>
+  </div>
 
   <script type="module" src="app.js"></script>
 </body>

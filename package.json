@@ -1,0 +1,13 @@
+{
+  "name": "restop-resotap",
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "test": "node tests/dsp.test.mjs",
+    "validate": "bash scripts/validate.sh",
+    "build": "bash scripts/build.sh",
+    "package": "bash scripts/package.sh",
+    "serve": "npx --yes serve public -l 8080",
+    "publish": "bash scripts/publish_gh_pages.sh"
+  }
+}

@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>ResoTap — Acoustic Impulse & Resonance Scanner</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <div>
+      <h1>ResoTap <span class="badge">Phase 1</span></h1>
+      <p class="subtitle">Contact Acoustic-Vibrometry &amp; Differential Damping</p>
+    </div>
+    <span id="status-pill" class="pill idle">Idle</span>
+  </header>
+
+  <main>
+    <section class="panel controls">
+      <div class="row">
+        <label>Chirp Range (Hz):
+          <input id="f-start" type="number" value="2000" min="500" max="8000" step="100" /> to
+          <input id="f-end" type="number" value="14000" min="4000" max="20000" step="500" />
+        </label>
+        <label>Duration (ms):
+          <input id="dur-ms" type="number" value="50" min="20" max="200" step="10" />
+        </label>
+        <label>Gain:
+          <input id="tx-gain" type="number" value="0.5" min="0.1" max="0.95" step="0.05" />
+        </label>
+      </div>
+
+      <div class="btn-grid">
+        <button id="btn-init" class="btn secondary">1. Unlock Mic &amp; Audio</button>
+        <button id="btn-scan-a" class="btn primary" disabled>2. Capture Point A (Ref)</button>
+        <button id="btn-scan-b" class="btn accent" disabled>3. Capture Point B (Test)</button>
+      </div>
+      <p id="diag-line" class="diag">Press bottom edge of phone flat against surface before scanning.</p>
+    </section>
+
+    <section class="panel metrics">
+      <div class="metric-card">
+        <span class="label">Point A (Ref) Decay τ</span>
+        <span id="m-tau-a" class="value">—</span>
+      </div>
+      <div class="metric-card">
+        <span class="label">Point B (Test) Decay τ</span>
+        <span id="m-tau-b" class="value">—</span>
+      </div>
+      <div class="metric-card">
+        <span class="label">Peak Shift (dB)</span>
+        <span id="m-delta-db" class="value">—</span>
+      </div>
+      <div class="metric-card">
+        <span class="label">Surface Verdict</span>
+        <span id="m-verdict" class="value verdict">Awaiting Scans</span>
+      </div>
+    </section>
+
+    <section class="panel viz">
+      <h2>Deconvolved Impulse Response |h(t)| (dB)</h2>
+      <canvas id="canvas-ir" width="800" height="220"></canvas>
+      <h2>Spectral Delta H_B(f) − H_A(f)</h2>
+      <canvas id="canvas-fft" width="800" height="220"></canvas>
+    </section>
+
+    <section class="panel log">
+      <div class="log-head">
+        <h2>Session Trace</h2>
+        <button id="btn-export" class="btn small">Export JSON</button>
+      </div>
+      <pre id="trace-log"></pre>
+    </section>
+  </main>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

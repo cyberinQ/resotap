@@ -177,20 +177,26 @@ export function computeMagnitudeSpectrumDb(signal, fftSize = 1024) {
   return db;
 }
 
-export function compareScans(scanA, scanB) {
+export function compareScans(scanA, scanB, fStart = 2000, fEnd = 14000, sampleRate = 48000) {
   const len = Math.min(scanA.spectrumDb.length, scanB.spectrumDb.length);
+  const binHz = sampleRate / (len * 2);
+  const iMin = Math.max(1, Math.floor(fStart / binHz));
+  const iMax = Math.min(len - 1, Math.ceil(fEnd / binHz));
+
   let maxDeltaDb = 0;
   let sumSq = 0;
-  for (let i = 0; i < len; i++) {
+  let count = 0;
+  for (let i = iMin; i <= iMax; i++) {
     const d = scanB.spectrumDb[i] - scanA.spectrumDb[i];
     if (Math.abs(d) > Math.abs(maxDeltaDb)) maxDeltaDb = d;
     sumSq += d * d;
+    count++;
   }
-  const rmsDeltaDb = Math.sqrt(sumSq / Math.max(1, len));
+  const rmsDeltaDb = Math.sqrt(sumSq / Math.max(1, count));
   const tauRatio = scanA.tauMs > 0.05 ? scanB.tauMs / scanA.tauMs : 1.0;
 
   let verdict = "Similar Surface";
-  if (Math.abs(maxDeltaDb) >= 10 || tauRatio >= 1.35 || tauRatio <= 0.72) {
+  if (rmsDeltaDb >= 4.0 || Math.abs(maxDeltaDb) >= 10 || tauRatio >= 1.35 || tauRatio <= 0.72) {
     verdict = tauRatio > 1.25 ? "More Resonant / Hollow" : "More Damped / Dense";
   }
   return { maxDeltaDb, rmsDeltaDb, tauRatio, verdict };

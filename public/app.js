@@ -126,7 +126,7 @@ async function captureScan(slot) {
 
   drawIr();
   if (state.scanA && state.scanB) {
-    const cmp = compareScans(state.scanA, state.scanB);
+    const cmp = compareScans(state.scanA, state.scanB, fStart, fEnd, fs);
     el("m-delta-db").textContent = `${cmp.maxDeltaDb >= 0 ? "+" : ""}${cmp.maxDeltaDb.toFixed(1)} dB`;
     el("m-verdict").textContent = cmp.verdict;
     drawSpectrumDelta();
